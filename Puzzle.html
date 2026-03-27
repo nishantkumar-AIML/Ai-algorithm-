@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sliding Puzzle Game with AI Replay</title>
+    <style>
+        /* CSS Variables */
+        :root {
+            --bg-main: #020617;
+            --bg-board: #1e293b;
+            --bg-empty: #0f172a;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --primary: #2563eb;
+            --win-grad-1: #22c55e;
+            --win-grad-2: #059669;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 16px;
+        }
+
+        .header { text-align: center; margin-bottom: 24px; }
+        .title {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #60a5fa, #a855f7);
+            -webkit-background-clip: text;
+            color: transparent;
+            margin-bottom: 8px;
+        }
+        .subtitle { color: var(--text-muted); font-size: 1.125rem; }
+
+        .size-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 24px;
+            background-color: var(--bg-board);
+            padding: 6px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .size-btn {
+            padding: 6px 16px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            transition: 0.2s all;
+        }
+        .size-btn:hover { color: white; background-color: #334155; }
+        .size-btn.active {
+            background-color: var(--primary);
+            color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .stats-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 400px;
+            margin-bottom: 24px;
+        }
+        .moves-box {
+            background-color: var(--bg-board);
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            text-align: center;
+        }
+        .moves-label { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); display: block; }
+        .moves-val { font-size: 1.5rem; font-weight: bold; color: white; }
+        .shuffle-btn {
+            background: linear-gradient(to right, var(--primary), #1d4ed8);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.1s transform;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+        }
+        .shuffle-btn:active { transform: scale(0.95); }
+
+        .board-container {
+            position: relative;
+            background-color: var(--bg-board);
+            padding: 16px;
+            border-radius: 16px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+            border: 1px solid #334155;
+            width: 100%;
+            max-width: 450px;
+            overflow: hidden;
+        }
+        .grid-container {
+            display: grid;
+            gap: 8px;
+            width: 100%;
+        }
+        .tile {
+            aspect-ratio: 1;
+            border-radius: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            /* Slowed down the sliding animation to 0.5s for better viewing */
+            transition: 0.5s all cubic-bezier(0.4, 0, 0.2, 1); 
+        }
+        
+        .tile-empty {
+            background-color: var(--bg-empty);
+            border: 2px dashed #334155;
+            cursor: default;
+            opacity: 0.5;
+        }
+        
+        .tile-filled {
+            background: linear-gradient(to bottom right, #6366f1, #9333ea);
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            border: 1px solid rgba(129, 140, 248, 0.3);
+        }
+        .tile-filled:hover { transform: scale(1.03); }
+        .tile-filled:active { transform: scale(0.95); }
+
+        .text-size-3 { font-size: 2.25rem; }
+        .text-size-4 { font-size: 1.875rem; }
+        .text-size-5 { font-size: 1.5rem; }
+        .text-size-6 { font-size: 1.2rem; }
+
+        /* AI Playing Banner */
+        .ai-banner {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(to right, #f59e0b, #d97706);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            z-index: 20;
+            white-space: nowrap;
+            font-size: 0.9rem;
+            border: 1px solid #fbbf24;
+            animation: pulse 1.5s infinite;
+        }
+        .ai-banner.hidden { display: none; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        /* Win Overlay */
+        .win-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(4px);
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            padding: 16px;
+        }
+        .win-overlay.hidden { display: none; }
+        
+        .win-box {
+            background: linear-gradient(to bottom, var(--win-grad-1), var(--win-grad-2));
+            color: white;
+            padding: 24px;
+            border-radius: 16px;
+            text-align: center;
+            width: 100%;
+            max-width: 360px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+            border: 1px solid #4ade80;
+            animation: fadeIn 0.3s ease-out;
+            max-height: 95%;
+            overflow-y: auto;
+        }
+        .win-title { font-size: 2rem; font-weight: bold; margin-bottom: 8px; }
+        .win-text { color: #d1fae5; font-weight: 500; margin-bottom: 16px; font-size: 1.1rem; }
+        
+        .ai-stats {
+            background-color: rgba(2, 6, 23, 0.4);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            text-align: left;
+            font-size: 0.95rem;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .ai-title { font-weight: bold; color: #fde047; margin-bottom: 8px; font-size: 1.1rem; text-align: center;}
+        
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .watch-ai-btn {
+            background: linear-gradient(to right, #f59e0b, #ea580c);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .watch-ai-btn:hover { filter: brightness(1.1); transform: scale(1.02); }
+
+        .play-again-btn {
+            background-color: white;
+            color: #047857;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: 0.2s;
+        }
+        .play-again-btn:hover { background-color: #f1f5f9; transform: scale(1.02); }
+
+        .hint {
+            margin-top: 32px;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+            text-align: center;
+            max-width: 350px;
+        }
+        .highlight-hint { color: #cbd5e1; font-weight: 500; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1 class="title">Sliding Puzzle</h1>
+        <p class="subtitle">Arrange the numbers in sequence!</p>
+    </div>
+
+    <div class="size-selector" id="size-selector">
+        <button data-size="3" class="size-btn active">3x3</button>
+        <button data-size="4" class="size-btn">4x4</button>
+        <button data-size="5" class="size-btn">5x5</button>
+        <button data-size="6" class="size-btn">6x6</button>
+    </div>
+
+    <div class="stats-controls">
+        <div class="moves-box">
+            <span class="moves-label">Moves</span>
+            <span id="moves-display" class="moves-val">0</span>
+        </div>
+        <button id="shuffle-btn" class="shuffle-btn">Shuffle Game</button>
+    </div>
+
+    <div class="board-container">
+        <!-- AI Banner (Visible when AI is playing) -->
+        <div id="ai-playing-banner" class="ai-banner hidden">
+            🤖 AI Solving... Step: <span id="ai-current-step">0</span>/<span id="ai-total-steps">0</span>
+        </div>
+
+        <div id="grid-container" class="grid-container"></div>
+
+        <div id="win-overlay" class="win-overlay hidden">
+            <div class="win-box">
+                <h2 class="win-title">🎉 You Won! 🎉</h2>
+                <p class="win-text">You solved the puzzle in <span id="win-moves">0</span> moves!</p>
+                
+                <div class="ai-stats">
+                    <div class="ai-title">🤖 AI Report</div>
+                    <div style="text-align: center;">AI can solve this in just <strong><span id="ai-moves-count"></span></strong> moves!</div>
+                </div>
+
+                <div class="button-group">
+                    <button id="watch-ai-btn" class="watch-ai-btn">👁️ Watch AI Solve</button>
+                    <button id="play-again-btn" class="play-again-btn">🔄 Play Again</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="hint">
+        💡 <span class="highlight-hint">Hint:</span> Tap or click on tiles adjacent to the empty space to move them.
+    </div>
+
+    <script>
+        let currentGridSize = 3;
+        let board = [];
+        let initialBoardState = []; // Save initial board state for AI replay
+        let moves = 0;
+        let isWon = false;
+        let isReplaying = false; // Check if AI is currently playing
+        let precalculatedAIPath = []; // AI's optimized path
+
+        const gridContainer = document.getElementById('grid-container');
+        const movesDisplay = document.getElementById('moves-display');
+        const shuffleBtn = document.getElementById('shuffle-btn');
+        const sizeBtns = document.querySelectorAll('.size-btn');
+        const winOverlay = document.getElementById('win-overlay');
+        const winMovesDisplay = document.getElementById('win-moves');
+        const aiMovesCount = document.getElementById('ai-moves-count');
+        
+        const aiBanner = document.getElementById('ai-playing-banner');
+        const aiCurrentStepText = document.getElementById('ai-current-step');
+        const aiTotalStepsText = document.getElementById('ai-total-steps');
+
+        const watchAIBtn = document.getElementById('watch-ai-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+
+        function getWinState(size) {
+            const arr = Array.from({ length: size * size - 1 }, (_, i) => i + 1);
+            arr.push(null);
+            return arr;
+        }
+
+        function checkWinCondition() {
+            const winState = getWinState(currentGridSize);
+            for (let i = 0; i < board.length; i++) {
+                if (board[i] !== winState[i]) return false;
+            }
+            return true;
+        }
+
+        function getNeighbors(idx, size) {
+            const r = Math.floor(idx / size);
+            const c = idx % size;
+            const neighbors = [];
+            if (r > 0) neighbors.push(idx - size);
+            if (r < size - 1) neighbors.push(idx + size);
+            if (c > 0) neighbors.push(idx - 1);
+            if (c < size - 1) neighbors.push(idx + 1);
+            return neighbors;
+        }
+
+        // Smart Engine - Shuffles AND removes loops for a highly optimized AI path
+        function generateSolvableBoardAndAI(size) {
+            let b = getWinState(size);
+            let emptyIdx = b.length - 1;
+            
+            let shuffleSteps = size === 3 ? 30 : size === 4 ? 50 : size === 5 ? 70 : 100;
+            let lastEmpty = -1;
+            
+            // History trackers for loop cutting
+            let states = [b.join(',')];
+            let aiMoves = []; 
+
+            for (let i = 0; i < shuffleSteps; i++) {
+                let neighbors = getNeighbors(emptyIdx, size);
+                let validNeighbors = neighbors.filter(n => n !== lastEmpty);
+                if (validNeighbors.length === 0) validNeighbors = neighbors; 
+                
+                let nextIdx = validNeighbors[Math.floor(Math.random() * validNeighbors.length)];
+                
+                let movedTile = b[nextIdx];
+                aiMoves.push(movedTile);
+
+                // Swap
+                [b[emptyIdx], b[nextIdx]] = [b[nextIdx], b[emptyIdx]];
+                lastEmpty = emptyIdx;
+                emptyIdx = nextIdx;
+
+                // Loop Cut Logic (If board state repeats, cut the path to prevent loops)
+                let currentStateStr = b.join(',');
+                let loopIndex = states.indexOf(currentStateStr);
+
+                if (loopIndex !== -1) {
+                    states = states.slice(0, loopIndex + 1);
+                    aiMoves = aiMoves.slice(0, loopIndex);
+                } else {
+                    states.push(currentStateStr);
+                }
+            }
+
+            // Reverse the array to get the solving path
+            return { generatedBoard: b, aiPath: aiMoves.reverse() };
+        }
+
+        function startNewGame(size) {
+            currentGridSize = size;
+            moves = 0;
+            isWon = false;
+            isReplaying = false;
+            movesDisplay.textContent = moves;
+            winOverlay.classList.add('hidden');
+            aiBanner.classList.add('hidden');
+
+            gridContainer.style.gridTemplateColumns = `repeat(${size}, minmax(0, 1fr))`;
+
+            sizeBtns.forEach(btn => {
+                btn.classList.toggle('active', parseInt(btn.dataset.size) === size);
+            });
+
+            const result = generateSolvableBoardAndAI(size);
+            board = [...result.generatedBoard];
+            initialBoardState = [...result.generatedBoard]; // Save original state for AI replay
+            precalculatedAIPath = result.aiPath;
+
+            renderBoard();
+        }
+
+        function renderBoard() {
+            gridContainer.innerHTML = '';
+            board.forEach((tile, index) => {
+                const button = document.createElement('button');
+                const isEmpty = tile === null;
+                
+                button.className = `tile text-size-${currentGridSize} ${isEmpty ? 'tile-empty' : 'tile-filled'}`;
+                button.textContent = isEmpty ? '' : tile;
+                
+                // Disable if won OR if AI is currently playing
+                button.disabled = isEmpty || isWon || isReplaying;
+                
+                button.addEventListener('click', () => handleTileClick(index));
+                gridContainer.appendChild(button);
+            });
+        }
+
+        function handleTileClick(index) {
+            if (isWon || isReplaying) return;
+
+            const emptyIndex = board.indexOf(null);
+            const row = Math.floor(index / currentGridSize);
+            const col = index % currentGridSize;
+            const emptyRow = Math.floor(emptyIndex / currentGridSize);
+            const emptyCol = emptyIndex % currentGridSize;
+
+            const isAdjacent =
+                (Math.abs(row - emptyRow) === 1 && col === emptyCol) ||
+                (Math.abs(col - emptyCol) === 1 && row === emptyRow);
+
+            if (isAdjacent) {
+                [board[index], board[emptyIndex]] = [board[emptyIndex], board[index]];
+                moves++;
+                movesDisplay.textContent = moves;
+                renderBoard();
+
+                if (checkWinCondition()) {
+                    isWon = true;
+                    showWinOverlay();
+                }
+            }
+        }
+
+        function showWinOverlay() {
+            winMovesDisplay.textContent = moves;
+            winOverlay.classList.remove('hidden');
+            aiMovesCount.textContent = precalculatedAIPath.length;
+            renderBoard(); 
+        }
+
+        // ==========================================
+        // Watch AI Replay Logic (Visual)
+        // ==========================================
+        function startAIReplay() {
+            winOverlay.classList.add('hidden'); // Hide win screen
+            aiBanner.classList.remove('hidden'); // Show AI Banner
+            
+            // Reset board to starting position
+            board = [...initialBoardState];
+            isReplaying = true;
+            renderBoard();
+
+            aiTotalStepsText.textContent = precalculatedAIPath.length;
+            aiCurrentStepText.textContent = "0";
+
+            let step = 0;
+            
+            // Loop through moves visually with an 800ms delay for slower, easier viewing
+            let replayInterval = setInterval(() => {
+                if (step >= precalculatedAIPath.length) {
+                    clearInterval(replayInterval);
+                    isReplaying = false;
+                    aiBanner.classList.add('hidden');
+                    
+                    // Wait a bit before showing Win Screen again
+                    setTimeout(() => {
+                        showWinOverlay();
+                    }, 1500);
+                    return;
+                }
+
+                // Find the tile from AI path and move it
+                let tileToMove = precalculatedAIPath[step];
+                let tileIndex = board.indexOf(tileToMove);
+                let emptyIndex = board.indexOf(null);
+
+                // Swap
+                [board[tileIndex], board[emptyIndex]] = [board[emptyIndex], board[tileIndex]];
+                
+                step++;
+                aiCurrentStepText.textContent = step;
+                renderBoard();
+
+            }, 800); // Increased delay to 800ms to slow down the AI
+        }
+
+        // Event Listeners
+        shuffleBtn.addEventListener('click', () => startNewGame(currentGridSize));
+        playAgainBtn.addEventListener('click', () => startNewGame(currentGridSize));
+        watchAIBtn.addEventListener('click', startAIReplay);
+
+        sizeBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const newSize = parseInt(e.target.dataset.size);
+                if (newSize !== currentGridSize) startNewGame(newSize);
+            });
+        });
+
+        // Initialize first game
+        startNewGame(3);
+
+    </script>
+</body>
+</html>
+
+
